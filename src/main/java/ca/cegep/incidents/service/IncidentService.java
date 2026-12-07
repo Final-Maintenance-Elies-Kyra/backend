@@ -152,4 +152,19 @@ public class IncidentService {
         }
         return delai;
     }
+
+public String exporterCsv() {
+    StringBuilder csv = new StringBuilder("id,description,priorite,statut,posteId,dateSignalement,technicienAssigne\n");
+    for (Incident incident : repository.findAll()) {
+        csv.append(incident.getId()).append(',')
+           .append('"').append(incident.getDescription().replace("\"", "\"\"")).append('"').append(',')
+           .append(incident.getPriorite()).append(',')
+           .append(incident.getStatut()).append(',')
+           .append(incident.getPosteId()).append(',')
+           .append(incident.getDateSignalement()).append(',')
+           .append(incident.getTechnicienAssigne() == null ? "" : incident.getTechnicienAssigne())
+           .append('\n');
+    }
+    return csv.toString();
+}
 }
