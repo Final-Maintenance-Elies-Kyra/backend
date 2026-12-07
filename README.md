@@ -48,6 +48,7 @@ L'API démarre sur `http://localhost:8080`. La documentation interactive Swagger
 | PATCH | `/api/incidents/{id}/statut` | Changer le statut d'un incident |
 | PATCH | `/api/incidents/{id}/assigner` | Assigner un technicien |
 | DELETE | `/api/incidents/{id}` | Supprimer un incident |
+| GET | `/api/statistiques` | Incidents actifs par local, délai moyen de résolution et poste le plus signalé |
 
 ## État du build
 
@@ -58,3 +59,6 @@ L'API démarre sur `http://localhost:8080`. La documentation interactive Swagger
 
 Voir `ENONCE_PROJET.md` à la racine du projet pour le détail du modèle `Local` / `Poste` / `Incident`
 et le backlog de fonctionnalités à implémenter.
+
+La date de résolution est enregistrée lorsqu'un incident passe à `RESOLU` ou `FERME`. La moyenne
+est calculée sur ces incidents, en heures; elle est absente lorsqu'aucun délai ne peut être calculé.

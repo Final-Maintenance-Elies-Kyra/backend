@@ -71,6 +71,13 @@ public class IncidentService {
     public Incident changerStatut(Long id, String nouveauStatut) {
         Incident incident = trouver(id);
         incident.setStatut(nouveauStatut);
+        if ("RESOLU".equals(nouveauStatut) || "FERME".equals(nouveauStatut)) {
+            if (incident.getDateResolution() == null) {
+                incident.setDateResolution(LocalDateTime.now());
+            }
+        } else {
+            incident.setDateResolution(null);
+        }
         return repository.save(incident);
     }
 
