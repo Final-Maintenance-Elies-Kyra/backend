@@ -13,9 +13,12 @@ import java.util.List;
 public class IncidentService {
 
     private final IncidentRepository repository;
+    private final AssignationTechniciensService assignationTechniciensService;
 
-    public IncidentService(IncidentRepository repository) {
+    public IncidentService(IncidentRepository repository,
+            AssignationTechniciensService assignationTechniciensService) {
         this.repository = repository;
+        this.assignationTechniciensService = assignationTechniciensService;
     }
 
     public List<Incident> lister() {
@@ -38,8 +41,10 @@ public class IncidentService {
         if (posteId == null) {
             throw new IllegalArgumentException("Le posteId est obligatoire");
         }
-        Incident incident = new Incident(null, description, priorite, "OUVERT", posteId,
-                LocalDateTime.now(), technicienAssigne);
+        String technicienAuto = assignationTechniciensService.trouverTechnicienDisponible().orElse(null);
+        String statut = technicienAuto == null ? "OUVERT" : "ASSIGNE";
+        Incident incident = new Incident(null, description, priorite, statut, posteId,
+                LocalDateTime.now(), technicienAuto);
         return repository.save(incident);
     }
 

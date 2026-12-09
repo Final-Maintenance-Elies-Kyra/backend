@@ -1,7 +1,6 @@
 package ca.cegep.incidents.service;
 
 import ca.cegep.incidents.repository.IncidentRepository;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -28,12 +27,12 @@ class IncidentServiceTest {
     @Mock
     private IncidentRepository repository;
 
+    @Mock
+    private AssignationTechniciensService assignationTechniciensService;
+
     @Test
-    @Disabled("À implémenter : calculerDelaiCibleHeures HAUTE avec plafond (4h)")
     void calculerDelaiCibleHeures_prioriteHaute_estPlafonneA4Heures() {
-        // Arrange : service sans dépendance à mocker pour ce test
-        // Act : appeler calculerDelaiCibleHeures("HAUTE", ...) avec une valeur qui dépasse le plafond
-        // Assert : le résultat ne doit jamais dépasser 4
+        assertEquals(4, service.calculerDelaiCibleHeures("HAUTE", 10));
     }
 
     @Test
@@ -49,11 +48,29 @@ class IncidentServiceTest {
     }
 
     @Test
-    @Disabled("À implémenter : creer() doit enregistrer l'incident via le repository (mock)")
     void creer_incidentValide_estSauvegardeParLeRepository() {
-        // Arrange : when(repository.save(any())).thenAnswer(...) pour retourner l'argument
-        // Act : service.creer(...)
-        // Assert : verify(repository).save(any())
+        when(assignationTechniciensService.trouverTechnicienDisponible())
+                .thenReturn(java.util.Optional.of("Alice Martin"));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Incident incident = service.creer("Test", "HAUTE", 1L, null);
+
+        assertEquals("Alice Martin", incident.getTechnicienAssigne());
+        assertEquals("ASSIGNE", incident.getStatut());
+        verify(repository).save(any(Incident.class));
+    }
+
+    @Test
+    void creer_aucunTechnicienDisponible_resteOuvertSansAssignation() {
+        when(assignationTechniciensService.trouverTechnicienDisponible())
+                .thenReturn(java.util.Optional.empty());
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Incident incident = service.creer("Test", "MOYENNE", 1L, null);
+
+        assertEquals("OUVERT", incident.getStatut());
+        assertNull(incident.getTechnicienAssigne());
+        verify(repository).save(any(Incident.class));
     }
 
     @InjectMocks

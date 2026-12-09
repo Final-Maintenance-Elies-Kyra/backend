@@ -38,8 +38,7 @@ public class IncidentController {
         String description = (String) corps.get("description");
         String priorite = (String) corps.get("priorite");
         Long posteId = Long.valueOf(corps.get("posteId").toString());
-        String technicienAssigne = (String) corps.get("technicienAssigne");
-        return service.creer(description, priorite, posteId, technicienAssigne);
+        return service.creer(description, priorite, posteId, null);
     }
 
     @PutMapping("/{id}")
