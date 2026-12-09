@@ -92,6 +92,10 @@ public class IncidentService {
     public Incident assignerTechnicien(Long id, String technicien) {
         Incident incident = trouver(id);
 
+        if ("RESOLU".equals(incident.getStatut()) || "FERME".equals(incident.getStatut())) {
+            throw new IllegalStateException("Impossible d'assigner un technicien à un incident déjà résolu ou fermé");
+        }
+
         if (technicien == null || technicien.isBlank()) {
             throw new IllegalArgumentException("Le nom du technicien est obligatoire");
         }
