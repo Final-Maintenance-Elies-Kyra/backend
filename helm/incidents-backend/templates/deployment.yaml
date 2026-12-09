@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incidents-backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: incidents-backend
+  template:
+    metadata:
+      labels:
+        app: incidents-backend
+    spec:
+      containers:
+        - name: incidents-backend
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports:
+            - containerPort: {{ .Values.service.port }}
+          envFrom:
+            - configMapRef:
+                name: incidents-backend-config
+            - secretRef:
+                name: incidents-backend-secret
