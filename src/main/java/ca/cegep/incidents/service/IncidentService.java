@@ -66,10 +66,12 @@ public class IncidentService {
         repository.deleteById(id);
     }
 
-    // NOTE (bogue connu, à corriger) : aucune vérification n'empêche de changer le statut d'un
-    // incident déjà FERME. Un incident fermé devrait rester immuable.
     public Incident changerStatut(Long id, String nouveauStatut) {
         Incident incident = trouver(id);
+        // Vérification du statut actuel de l'incident avant de changer le statut
+        if ("FERME".equals(incident.getStatut())) {
+            throw new IllegalStateException("Impossible de changer le statut d'un incident déjà fermé");
+        }
         incident.setStatut(nouveauStatut);
         if ("RESOLU".equals(nouveauStatut) || "FERME".equals(nouveauStatut)) {
             if (incident.getDateResolution() == null) {
