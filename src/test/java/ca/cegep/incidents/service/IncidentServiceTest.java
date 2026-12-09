@@ -7,6 +7,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import ca.cegep.incidents.model.Incident;
+import org.mockito.InjectMocks;
+
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+
 /**
  * Squelettes de tests à compléter (voir ENONCE_PROJET.md).
  * Implémentez les 3 tests ci-dessous : 1 simple (sans mock), 1 sur une exception
@@ -27,11 +37,15 @@ class IncidentServiceTest {
     }
 
     @Test
-    @Disabled("À implémenter : changerStatut sur un incident déjà FERME doit lever une exception (bogue à corriger avant ce test)")
     void changerStatut_incidentDejaFerme_lanceIllegalStateException() {
         // Arrange : mock repository.findById(...) retournant un incident avec statut FERME
+        Incident incident = new Incident(1L, "Ecran Noir", "HAUTE", "FERME", 3L,
+                LocalDateTime.now(), "Technicienne Kyra");
+        when(repository.findById(1L)).thenReturn(Optional.of(incident));
         // Act + Assert : assertThrows(IllegalStateException.class, () -> ...)
         // Vérifiez aussi que repository.save(...) n'est jamais appelé (verify(repository, never())...)
+        assertThrows(IllegalStateException.class, () -> service.changerStatut(1L, "OUVERT"));
+        verify(repository, never()).save(any());
     }
 
     @Test
@@ -41,4 +55,7 @@ class IncidentServiceTest {
         // Act : service.creer(...)
         // Assert : verify(repository).save(any())
     }
+
+    @InjectMocks
+    private IncidentService service;
 }

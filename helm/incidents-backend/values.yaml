@@ -1,0 +1,14 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend
+  tag: latest
+
+service:
+  port: 8080
+
+ingress:
+  host: incidents-elies-kyra.northcentralus.cloudapp.azure.com
+
+secret:
+  apiAdminToken: "a-changer-au-deploiement-post-demo"

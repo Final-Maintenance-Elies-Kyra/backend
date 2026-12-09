@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: incidents-backend-config
+data:
+  SERVER_PORT: "{{ .Values.service.port }}"
+  SPRING_APPLICATION_NAME: "incidents-labo-api"
