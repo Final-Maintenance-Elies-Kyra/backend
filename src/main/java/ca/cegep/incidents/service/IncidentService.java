@@ -66,11 +66,20 @@ public class IncidentService {
         repository.deleteById(id);
     }
 
-    // NOTE (bogue connu, à corriger) : aucune vérification n'empêche de changer le statut d'un
-    // incident déjà FERME. Un incident fermé devrait rester immuable.
     public Incident changerStatut(Long id, String nouveauStatut) {
         Incident incident = trouver(id);
+        // Vérification du statut actuel de l'incident avant de changer le statut
+        if ("FERME".equals(incident.getStatut())) {
+            throw new IllegalStateException("Impossible de changer le statut d'un incident déjà fermé");
+        }
         incident.setStatut(nouveauStatut);
+        if ("RESOLU".equals(nouveauStatut) || "FERME".equals(nouveauStatut)) {
+            if (incident.getDateResolution() == null) {
+                incident.setDateResolution(LocalDateTime.now());
+            }
+        } else {
+            incident.setDateResolution(null);
+        }
         return repository.save(incident);
     }
 
@@ -145,4 +154,19 @@ public class IncidentService {
         }
         return delai;
     }
+
+public String exporterCsv() {
+    StringBuilder csv = new StringBuilder("id,description,priorite,statut,posteId,dateSignalement,technicienAssigne\n");
+    for (Incident incident : repository.findAll()) {
+        csv.append(incident.getId()).append(',')
+           .append('"').append(incident.getDescription().replace("\"", "\"\"")).append('"').append(',')
+           .append(incident.getPriorite()).append(',')
+           .append(incident.getStatut()).append(',')
+           .append(incident.getPosteId()).append(',')
+           .append(incident.getDateSignalement()).append(',')
+           .append(incident.getTechnicienAssigne() == null ? "" : incident.getTechnicienAssigne())
+           .append('\n');
+    }
+    return csv.toString();
+}
 }
