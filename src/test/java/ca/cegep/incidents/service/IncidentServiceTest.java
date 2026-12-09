@@ -16,6 +16,9 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
 
 /**
  * Squelettes de tests à compléter (voir ENONCE_PROJET.md).
@@ -54,6 +57,19 @@ class IncidentServiceTest {
         // Arrange : when(repository.save(any())).thenAnswer(...) pour retourner l'argument
         // Act : service.creer(...)
         // Assert : verify(repository).save(any())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"RESOLU", "FERME"})
+    void assignerTechnicien_incidentTermine_lanceIllegalStateException(String statut) {
+        // Arrange
+        Incident incident = new Incident(2L, "Problème de clavier", "BASSE", statut, 1L,
+                LocalDateTime.now(), null);
+        when(repository.findById(2L)).thenReturn(Optional.of(incident));
+
+        // Act + Assert
+        assertThrows(IllegalStateException.class, () -> service.assignerTechnicien(2L, "Technicien A"));
+        verify(repository, never()).save(any());
     }
 
     @InjectMocks
