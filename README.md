@@ -49,6 +49,7 @@ L'API démarre sur `http://localhost:8080`. La documentation interactive Swagger
 | PATCH | `/api/incidents/{id}/assigner` | Assigner un technicien |
 | DELETE | `/api/incidents/{id}` | Supprimer un incident |
 | GET | `/api/statistiques` | Incidents actifs par local, délai moyen de résolution et poste le plus signalé |
+| GET | `/api/incidents/export` | Télécharger un document cvs des incidents |
 
 ## État du build
 
