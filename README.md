@@ -50,6 +50,13 @@ L'API démarre sur `http://localhost:8080`. La documentation interactive Swagger
 | DELETE | `/api/incidents/{id}` | Supprimer un incident |
 | GET | `/api/statistiques` | Incidents actifs par local, délai moyen de résolution et poste le plus signalé |
 
+### Assignation automatique
+
+À la création, un incident est assigné au technicien ayant le moins d'incidents actifs
+(`ASSIGNE` ou `EN_COURS`). Les égalités sont départagées par ordre alphabétique.
+La liste est configurable dans `application.properties` via `assignation.techniciens`;
+si la liste est vide, l'incident reste `OUVERT` avec `technicienAssigne` égal à `null`.
+
 ## État du build
 
 <!-- Remplacez OWNER/REPO par l'organisation et le dépôt réels de votre équipe -->
