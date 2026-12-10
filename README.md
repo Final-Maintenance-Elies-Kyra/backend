@@ -1,65 +1,97 @@
 # incidents-labo-api — Backend
 
-API REST de signalement et de suivi des incidents sur les postes informatiques des locaux du Cégep.
+![Build](https://github.com/Final-Maintenance-Elies-Kyra/backend/actions/workflows/ci.yml/badge.svg)
 
-## Démarrer le projet
+API REST de signalement et de suivi des incidents sur les postes informatiques des locaux du Département d'informatique.
+
+## Prérequis
+
+- Java 25
+- Pour le déploiement : Azure CLI, kubectl, Helm
+
+## Démarrer en local
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-L'API démarre sur `http://localhost:8080`. La documentation interactive Swagger est disponible à
-`http://localhost:8080/swagger-ui.html`.
-
-## Lancer les tests
+L'API démarre sur `http://localhost:8080`. Documentation Swagger : `http://localhost:8080/swagger-ui.html`.
 
 ```bash
 ./mvnw test
 ```
 
-## Architecture (packages)
+## Architecture
 
 | Package | Rôle |
 |---|---|
-| `model` | Entités du domaine (`Local`, `Poste`, `Incident`) |
-| `repository` | Accès aux données, en mémoire (`Map`), avec données d'exemple préchargées |
+| `model` | Entités du domaine (Local, Poste, Incident) |
+| `repository` | Accès aux données, en mémoire (Map), avec données d'exemple préchargées |
 | `service` | Logique métier et règles de validation |
 | `controller` | Points d'entrée REST (`@RestController`) |
 | `exception` | Exceptions métier et gestion centralisée des erreurs (`@RestControllerAdvice`) |
 
-## Points d'entrée (endpoints) principaux
+En production, une requête suit ce chemin :
 
-| Méthode | URL | Description |
-|---|---|---|
-| GET | `/api/locaux` | Liste des locaux |
-| GET | `/api/locaux/{id}` | Détail d'un local |
-| POST | `/api/locaux` | Créer un local |
-| PUT | `/api/locaux/{id}` | Modifier un local |
-| DELETE | `/api/locaux/{id}` | Supprimer un local |
-| GET | `/api/postes?localId=` | Liste des postes (filtre optionnel par local) |
-| GET | `/api/postes/{id}` | Détail d'un poste |
-| POST | `/api/postes` | Créer un poste |
-| PATCH | `/api/postes/{id}/etat` | Changer l'état d'un poste |
-| DELETE | `/api/postes/{id}` | Supprimer un poste |
-| GET | `/api/incidents` | Liste des incidents |
-| GET | `/api/incidents/{id}` | Détail d'un incident |
-| POST | `/api/incidents` | Signaler un incident |
-| PUT | `/api/incidents/{id}` | Modifier un incident |
-| PATCH | `/api/incidents/{id}/statut` | Changer le statut d'un incident |
-| PATCH | `/api/incidents/{id}/assigner` | Assigner un technicien |
-| DELETE | `/api/incidents/{id}` | Supprimer un incident |
-| GET | `/api/statistiques` | Incidents actifs par local, délai moyen de résolution et poste le plus signalé |
-| GET | `/api/incidents/export` | Télécharger un document cvs des incidents |
+```
+Navigateur → Ingress (/api) → Service ClusterIP incidents-backend → Pod (conteneur Spring Boot)
+```
 
-## État du build
+## Pipeline CI/CD
 
-<!-- Remplacez OWNER/REPO par l'organisation et le dépôt réels de votre équipe -->
-![Backend CI](https://github.com/OWNER/REPO/actions/workflows/backend-ci.yml/badge.svg)
+Fichier `.github/workflows/ci.yml`, déclenché à chaque push et Pull Request sur `main` et `develop` :
 
-## Modèle de données
+1. Checkout du code
+2. Installation de Java 25 (avec cache Maven)
+3. `./mvnw -B clean verify` : compilation et tests
+4. Construction de l'image Docker à partir du `.jar` déjà testé
+5. Publication sur GHCR seulement hors Pull Request : `ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend` (tags `latest` et SHA du commit)
 
-Voir `ENONCE_PROJET.md` à la racine du projet pour le détail du modèle `Local` / `Poste` / `Incident`
-et le backlog de fonctionnalités à implémenter.
+Aucune Pull Request ne peut être fusionnée sans pipeline vert.
 
-La date de résolution est enregistrée lorsqu'un incident passe à `RESOLU` ou `FERME`. La moyenne
-est calculée sur ces incidents, en heures; elle est absente lorsqu'aucun délai ne peut être calculé.
+## Déploiement sur AKS
+
+```bash
+az aks get-credentials --resource-group rg-incidents --name aks-incidents
+kubectl config set-context --current --namespace=incidents
+
+helm upgrade --install ingress-nginx ingress-nginx \
+  --repo https://kubernetes.github.io/ingress-nginx \
+  --namespace ingress-nginx --create-namespace \
+  --set 'controller.service.annotations.service\.beta\.kubernetes\.io/azure-dns-label-name=incidents-elies-kyra' \
+  --set 'controller.service.annotations.service\.beta\.kubernetes\.io/azure-load-balancer-health-probe-request-path=/healthz'
+
+helm upgrade --install incidents-backend helm/incidents-backend \
+  --namespace incidents --set secret.apiAdminToken=<valeur> \
+  --rollback-on-failure --timeout 5m
+```
+
+API publique : `http://incidents-elies-kyra.northcentralus.cloudapp.azure.com/api/locaux`
+
+Le chart `helm/incidents-backend` contient un Deployment, un Service ClusterIP, un ConfigMap, un Secret et un Ingress (chemin `/api`).
+
+Le backend tourne avec **un seul réplica** : les données sont gardées en mémoire, donc plusieurs Pods auraient chacun leurs propres données.
+
+## Bogues corrigés
+
+| Issue | Problème | Correction | Test |
+|---|---|---|---|
+| #5 | Un incident `FERME` pouvait changer de statut | Clause de garde dans `changerStatut()` : `IllegalStateException` (409) | `changerStatut_incidentDejaFerme_lanceIllegalStateException` |
+| #6 | `assignerTechnicien()` remettait un incident `RESOLU` ou `FERME` à `ASSIGNE` | Clause de garde au début de la méthode : `IllegalStateException` (409) | `assignerTechnicien_incidentTermine_lanceIllegalStateException` (paramétré : `RESOLU`, `FERME`) |
+
+## Fonctionnalités ajoutées
+
+### Export CSV des incidents — MINEUR
+
+`GET /api/incidents/export` télécharge la liste des incidents au format CSV (`incidents.csv`).
+
+- Colonnes : `id, description, priorite, statut, posteId, dateSignalement, technicienAssigne`
+- La description est entre guillemets (une virgule dans le texte ne coupe pas la colonne)
+- Un technicien absent donne une colonne vide
+- Tests : `IncidentServiceExportTest`
+
+SemVer **MINEUR** : nouvel endpoint, aucun endpoint existant modifié (ajout rétrocompatible).
+
+## Versions
+
+Voir [CHANGELOG.md](CHANGELOG.md).
