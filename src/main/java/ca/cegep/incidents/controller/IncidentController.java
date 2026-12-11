@@ -1,5 +1,6 @@
 package ca.cegep.incidents.controller;
 
+import ca.cegep.incidents.model.ChangementStatut;
 import ca.cegep.incidents.model.Incident;
 import ca.cegep.incidents.service.IncidentService;
 import org.springframework.http.HttpStatus;
@@ -77,5 +78,10 @@ public class IncidentController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=incidents.csv")
                 .body(service.exporterCsv());
+    }
+
+    @GetMapping("/{id}/historique")
+    public List<ChangementStatut> historique(@PathVariable Long id) {
+        return service.historique(id);
     }
 }

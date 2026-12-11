@@ -7,6 +7,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import ca.cegep.incidents.model.ChangementStatut;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Logique métier des incidents. */
 @Service
@@ -14,11 +18,17 @@ public class IncidentService {
 
     private final IncidentRepository repository;
     private final AssignationTechniciensService assignationTechniciensService;
+    private final Map<Long, List<ChangementStatut>> historiques = new HashMap<>();
 
     public IncidentService(IncidentRepository repository,
             AssignationTechniciensService assignationTechniciensService) {
         this.repository = repository;
         this.assignationTechniciensService = assignationTechniciensService;
+    }
+
+    private void enregistrerChangement(Long id, String ancienStatut, String nouveauStatut) {
+        historiques.computeIfAbsent(id, cle -> new ArrayList<>())
+                .add(new ChangementStatut(ancienStatut, nouveauStatut, LocalDateTime.now()));
     }
 
     public List<Incident> lister() {
@@ -77,6 +87,7 @@ public class IncidentService {
         if ("FERME".equals(incident.getStatut())) {
             throw new IllegalStateException("Impossible de changer le statut d'un incident déjà fermé");
         }
+        enregistrerChangement(id, incident.getStatut(), nouveauStatut);
         incident.setStatut(nouveauStatut);
         if ("RESOLU".equals(nouveauStatut) || "FERME".equals(nouveauStatut)) {
             if (incident.getDateResolution() == null) {
@@ -118,6 +129,7 @@ public class IncidentService {
 
         incident.setTechnicienAssigne(nomMisEnForme.toString());
 
+        String ancienStatut = incident.getStatut();
         if (incident.getStatut().equals("OUVERT")) {
             incident.setStatut("ASSIGNE");
         } else if (incident.getStatut().equals("ASSIGNE")) {
@@ -126,6 +138,9 @@ public class IncidentService {
             incident.setStatut("EN_COURS");
         } else {
             incident.setStatut("ASSIGNE");
+        }
+        if (!ancienStatut.equals(incident.getStatut())) {
+            enregistrerChangement(id, ancienStatut, incident.getStatut());
         }
 
         System.out.println("Technicien " + incident.getTechnicienAssigne()
@@ -178,4 +193,9 @@ public String exporterCsv() {
     }
     return csv.toString();
 }
+
+    public List<ChangementStatut> historique(Long id) {
+        trouver(id);
+        return historiques.getOrDefault(id, List.of());
+    }
 }

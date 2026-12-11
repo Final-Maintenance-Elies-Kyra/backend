@@ -89,6 +89,21 @@ class IncidentServiceTest {
         verify(repository, never()).save(any());
     }
 
+    @Test
+    void changerStatut_enregistreLaTransitionDansLHistorique() {
+        // Arrange
+        Incident incident = new Incident(1L, "Écran noir", "HAUTE", "OUVERT", 3L,
+                LocalDateTime.now(), null);
+        when(repository.findById(1L)).thenReturn(Optional.of(incident));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        service.changerStatut(1L, "EN_COURS");
+
+        // Assert
+        assertEquals("OUVERT", service.historique(1L).get(0).ancienStatut());
+    }
+
     @InjectMocks
     private IncidentService service;
 }
