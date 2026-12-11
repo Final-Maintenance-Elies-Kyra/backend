@@ -14,18 +14,17 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v5
-      
+
       - name: Installer Java 25
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '25'
           cache: 'maven'
-      
+
       - name: Build et tests
         run: ./mvnw -B clean verify
 
-        # Configurer Buildx
       - name: Préparer Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -37,11 +36,23 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Construire et publier l'image
+      - name: Construire l'image
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
           tags: |
             ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:latest
             ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
+
+      - name: Scanner l'image avec Trivy
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Publier l'image
+        if: github.event_name != 'pull_request'
+        run: docker push --all-tags ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend
