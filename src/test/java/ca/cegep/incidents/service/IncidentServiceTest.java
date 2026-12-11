@@ -89,6 +89,61 @@ class IncidentServiceTest {
         verify(repository, never()).save(any());
     }
 
+    @Test
+    void changerStatut_enregistreLaTransitionDansLHistorique() {
+        // Arrange
+        Incident incident = new Incident(1L, "Écran noir", "HAUTE", "OUVERT", 3L,
+                LocalDateTime.now(), null);
+        when(repository.findById(1L)).thenReturn(Optional.of(incident));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        service.changerStatut(1L, "EN_COURS");
+
+        // Assert
+        assertEquals("OUVERT", service.historique(1L).get(0).ancienStatut());
+    }
+
+    @Test
+    void calculerDelaiCibleHeures_prioriteMoyenne_estPlafonneA24Heures() {
+        assertEquals(24, service.calculerDelaiCibleHeures("MOYENNE", 30));
+    }
+
+    @Test
+    void calculerDelaiCibleHeures_prioriteBasse_estLaMoitieDesHeures() {
+        assertEquals(5, service.calculerDelaiCibleHeures("BASSE", 10));
+    }
+
+    @Test
+    void assignerTechnicien_nomMalEcrit_estMisEnForme() {
+        // Arrange
+        Incident incident = new Incident(3L, "Souris brisée", "BASSE", "OUVERT", 1L,
+                LocalDateTime.now(), null);
+        when(repository.findById(3L)).thenReturn(Optional.of(incident));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        Incident resultat = service.assignerTechnicien(3L, "  aLICE  ");
+
+        // Assert
+        assertEquals("Alice", resultat.getTechnicienAssigne());
+    }
+
+    @Test
+    void assignerTechnicien_incidentEnCours_gardeLeStatutEnCours() {
+        // Arrange
+        Incident incident = new Incident(4L, "Imprimante bloquée", "MOYENNE", "EN_COURS", 1L,
+                LocalDateTime.now(), null);
+        when(repository.findById(4L)).thenReturn(Optional.of(incident));
+        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        Incident resultat = service.assignerTechnicien(4L, "Bob");
+
+        // Assert
+        assertEquals("EN_COURS", resultat.getStatut());
+    }
+
     @InjectMocks
     private IncidentService service;
 }
