@@ -1,6 +1,9 @@
 package ca.cegep.incidents.service;
 
+import ca.cegep.incidents.exception.RessourceIntrouvableException;
+import ca.cegep.incidents.model.Poste;
 import ca.cegep.incidents.repository.IncidentRepository;
+import ca.cegep.incidents.repository.PosteRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -33,6 +36,9 @@ class IncidentServiceTest {
     @Mock
     private AssignationTechniciensService assignationTechniciensService;
 
+    @Mock
+    private PosteRepository posteRepository;
+
     @Test
     void calculerDelaiCibleHeures_prioriteHaute_estPlafonneA4Heures() {
         assertEquals(4, service.calculerDelaiCibleHeures("HAUTE", 10));
@@ -52,6 +58,7 @@ class IncidentServiceTest {
 
     @Test
     void creer_incidentValide_estSauvegardeParLeRepository() {
+        when(posteRepository.findById(1L)).thenReturn(Optional.of(new Poste(1L, "Poste 1", "FONCTIONNEL", 1L)));
         when(assignationTechniciensService.trouverTechnicienDisponible())
                 .thenReturn(java.util.Optional.of("Alice Martin"));
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -65,6 +72,7 @@ class IncidentServiceTest {
 
     @Test
     void creer_aucunTechnicienDisponible_resteOuvertSansAssignation() {
+        when(posteRepository.findById(1L)).thenReturn(Optional.of(new Poste(1L, "Poste 1", "FONCTIONNEL", 1L)));
         when(assignationTechniciensService.trouverTechnicienDisponible())
                 .thenReturn(java.util.Optional.empty());
         when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -142,6 +150,16 @@ class IncidentServiceTest {
 
         // Assert
         assertEquals("EN_COURS", resultat.getStatut());
+    }
+
+    @Test
+    void creer_posteInexistant_lanceRessourceIntrouvableException() {
+        // Arrange
+        when(posteRepository.findById(999L)).thenReturn(Optional.empty());
+
+        // Act + Assert
+        assertThrows(RessourceIntrouvableException.class, () -> service.creer("Test", "HAUTE", 999L, null));
+        verify(repository, never()).save(any());
     }
 
     @InjectMocks
