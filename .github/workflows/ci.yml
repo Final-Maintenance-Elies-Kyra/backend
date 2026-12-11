@@ -55,7 +55,7 @@ jobs:
             ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
 
       - name: Scanner l'image avec Trivy
-        uses: aquasecurity/trivy-action@v0.33.1
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
           severity: HIGH,CRITICAL
