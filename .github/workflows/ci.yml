@@ -45,3 +45,23 @@ jobs:
           tags: |
             ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:latest
             ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
+      - name: Construire l'image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: |
+            ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:latest
+            ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
+
+      - name: Scanner l'image avec Trivy
+        uses: aquasecurity/trivy-action@v0.33.1
+        with:
+          image-ref: ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Publier l'image
+        if: github.event_name != 'pull_request'
+        run: docker push --all-tags ghcr.io/final-maintenance-elies-kyra/incidents-labo-backend
