@@ -1,5 +1,6 @@
 package ca.cegep.incidents.controller;
 
+import ca.cegep.incidents.model.ChangementStatut;
 import ca.cegep.incidents.model.Incident;
 import ca.cegep.incidents.service.IncidentService;
 import org.springframework.http.HttpStatus;
@@ -37,15 +38,20 @@ public class IncidentController {
     public Incident creer(@RequestBody Map<String, Object> corps) {
         String description = (String) corps.get("description");
         String priorite = (String) corps.get("priorite");
-        Long posteId = Long.valueOf(corps.get("posteId").toString());
+        Long posteId = lirePosteId(corps);
         return service.creer(description, priorite, posteId, null);
+    }
+
+    private Long lirePosteId(Map<String, Object> corps) {
+        Object valeur = corps.get("posteId");
+        return valeur == null ? null : Long.valueOf(valeur.toString());
     }
 
     @PutMapping("/{id}")
     public Incident modifier(@PathVariable Long id, @RequestBody Map<String, Object> corps) {
         String description = (String) corps.get("description");
         String priorite = (String) corps.get("priorite");
-        Long posteId = Long.valueOf(corps.get("posteId").toString());
+        Long posteId = lirePosteId(corps);
         String technicienAssigne = (String) corps.get("technicienAssigne");
         return service.modifier(id, description, priorite, posteId, technicienAssigne);
     }
@@ -77,5 +83,10 @@ public class IncidentController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=incidents.csv")
                 .body(service.exporterCsv());
+    }
+
+    @GetMapping("/{id}/historique")
+    public List<ChangementStatut> historique(@PathVariable Long id) {
+        return service.historique(id);
     }
 }

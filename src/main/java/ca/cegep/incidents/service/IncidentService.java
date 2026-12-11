@@ -3,22 +3,42 @@ package ca.cegep.incidents.service;
 import ca.cegep.incidents.exception.RessourceIntrouvableException;
 import ca.cegep.incidents.model.Incident;
 import ca.cegep.incidents.repository.IncidentRepository;
+import ca.cegep.incidents.repository.PosteRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import ca.cegep.incidents.model.ChangementStatut;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Logique métier des incidents. */
 @Service
 public class IncidentService {
 
+    private static final int FACTEUR_HAUTE = 2;
+    private static final int PLAFOND_HAUTE_HEURES = 4;
+    private static final int PLAFOND_MOYENNE_HEURES = 24;
+    private static final int DIVISEUR_BASSE = 2;
+    private static final int PLAFOND_BASSE_HEURES = 72;
+
     private final IncidentRepository repository;
     private final AssignationTechniciensService assignationTechniciensService;
+    private final PosteRepository posteRepository;
+    private final Map<Long, List<ChangementStatut>> historiques = new HashMap<>();
 
     public IncidentService(IncidentRepository repository,
-            AssignationTechniciensService assignationTechniciensService) {
+            AssignationTechniciensService assignationTechniciensService,
+            PosteRepository posteRepository) {
         this.repository = repository;
         this.assignationTechniciensService = assignationTechniciensService;
+        this.posteRepository = posteRepository;
+    }
+
+    private void enregistrerChangement(Long id, String ancienStatut, String nouveauStatut) {
+        historiques.computeIfAbsent(id, cle -> new ArrayList<>())
+                .add(new ChangementStatut(ancienStatut, nouveauStatut, LocalDateTime.now()));
     }
 
     public List<Incident> lister() {
@@ -29,8 +49,6 @@ public class IncidentService {
         return repository.findById(id).orElseThrow(() -> new RessourceIntrouvableException("Incident", id));
     }
 
-    // NOTE (bogue connu, à corriger) : posteId n'est jamais validé ici contre PosteRepository.
-    // Un incident peut donc être créé avec un posteId qui ne correspond à aucun poste existant.
     public Incident creer(String description, String priorite, Long posteId, String technicienAssigne) {
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("La description est obligatoire");
@@ -41,6 +59,7 @@ public class IncidentService {
         if (posteId == null) {
             throw new IllegalArgumentException("Le posteId est obligatoire");
         }
+        posteRepository.findById(posteId).orElseThrow(() -> new RessourceIntrouvableException("Poste", posteId));
         String technicienAuto = assignationTechniciensService.trouverTechnicienDisponible().orElse(null);
         String statut = technicienAuto == null ? "OUVERT" : "ASSIGNE";
         Incident incident = new Incident(null, description, priorite, statut, posteId,
@@ -77,6 +96,7 @@ public class IncidentService {
         if ("FERME".equals(incident.getStatut())) {
             throw new IllegalStateException("Impossible de changer le statut d'un incident déjà fermé");
         }
+        enregistrerChangement(id, incident.getStatut(), nouveauStatut);
         incident.setStatut(nouveauStatut);
         if ("RESOLU".equals(nouveauStatut) || "FERME".equals(nouveauStatut)) {
             if (incident.getDateResolution() == null) {
@@ -88,80 +108,47 @@ public class IncidentService {
         return repository.save(incident);
     }
 
-    /**
-     * Assigne un technicien à un incident et met à jour son statut.
-     * Code smell volontaire (semaine 6) : Long Method — cette méthode mélange validation,
-     * mise en forme du nom, journalisation et transition de statut, au lieu de déléguer
-     * chacune de ces responsabilités à une méthode dédiée.
-     */
+    /** Assigne un technicien à un incident et met à jour son statut. */
     public Incident assignerTechnicien(Long id, String technicien) {
         Incident incident = trouver(id);
+        verifierAssignable(incident, technicien);
 
-        if ("RESOLU".equals(incident.getStatut()) || "FERME".equals(incident.getStatut())) {
-            throw new IllegalStateException("Impossible d'assigner un technicien à un incident déjà résolu ou fermé");
-        }
+        incident.setTechnicienAssigne(formaterNom(technicien));
 
-        if (technicien == null || technicien.isBlank()) {
-            throw new IllegalArgumentException("Le nom du technicien est obligatoire");
-        }
-
-        String nomNettoye = technicien.trim();
-        StringBuilder nomMisEnForme = new StringBuilder();
-        for (int i = 0; i < nomNettoye.length(); i++) {
-            char caractere = nomNettoye.charAt(i);
-            if (i == 0) {
-                nomMisEnForme.append(Character.toUpperCase(caractere));
-            } else {
-                nomMisEnForme.append(Character.toLowerCase(caractere));
-            }
-        }
-
-        incident.setTechnicienAssigne(nomMisEnForme.toString());
-
-        if (incident.getStatut().equals("OUVERT")) {
+        String ancienStatut = incident.getStatut();
+        if ("OUVERT".equals(ancienStatut)) {
             incident.setStatut("ASSIGNE");
-        } else if (incident.getStatut().equals("ASSIGNE")) {
-            incident.setStatut("ASSIGNE");
-        } else if (incident.getStatut().equals("EN_COURS")) {
-            incident.setStatut("EN_COURS");
-        } else {
-            incident.setStatut("ASSIGNE");
+            enregistrerChangement(id, ancienStatut, "ASSIGNE");
         }
-
-        System.out.println("Technicien " + incident.getTechnicienAssigne()
-                + " assigné à l'incident #" + incident.getId());
-
         return repository.save(incident);
     }
 
-    /**
-     * Calcule le délai cible de résolution (en heures) selon la priorité, plafonné.
-     * Deux smells volontaires (semaine 6) : nombres magiques (plafonds/facteurs codés en dur)
-     * et chaîne de conditions répétée sur une String (la même structure « facteur × heures,
-     * plafonné » est répétée 3 fois). À réusiner avec des constantes nommées et un enum Priorite
-     * (voir aussi le smell Primitive Obsession documenté sur {@link ca.cegep.incidents.model.Incident}).
-     */
-    public int calculerDelaiCibleHeures(String priorite, int heuresEcoulees) {
-        int delai = 0;
-        if (heuresEcoulees > 0) {
-            if (priorite.equals("HAUTE")) {
-                delai = heuresEcoulees * 2;
-                if (delai > 4) {
-                    delai = 4;
-                }
-            } else if (priorite.equals("MOYENNE")) {
-                delai = heuresEcoulees * 1;
-                if (delai > 24) {
-                    delai = 24;
-                }
-            } else {
-                delai = heuresEcoulees / 2;
-                if (delai > 72) {
-                    delai = 72;
-                }
-            }
+    private void verifierAssignable(Incident incident, String technicien) {
+        if ("RESOLU".equals(incident.getStatut()) || "FERME".equals(incident.getStatut())) {
+            throw new IllegalStateException("Impossible d'assigner un technicien à un incident déjà résolu ou fermé");
         }
-        return delai;
+        if (technicien == null || technicien.isBlank()) {
+            throw new IllegalArgumentException("Le nom du technicien est obligatoire");
+        }
+    }
+
+    private String formaterNom(String nom) {
+        String nomNettoye = nom.trim();
+        return Character.toUpperCase(nomNettoye.charAt(0)) + nomNettoye.substring(1).toLowerCase();
+    }
+
+    /** Calcule le délai cible de résolution (en heures) selon la priorité, plafonné. */
+    public int calculerDelaiCibleHeures(String priorite, int heuresEcoulees) {
+        if (heuresEcoulees <= 0) {
+            return 0;
+        }
+        if (priorite.equals("HAUTE")) {
+            return Math.min(heuresEcoulees * FACTEUR_HAUTE, PLAFOND_HAUTE_HEURES);
+        }
+        if (priorite.equals("MOYENNE")) {
+            return Math.min(heuresEcoulees, PLAFOND_MOYENNE_HEURES);
+        }
+        return Math.min(heuresEcoulees / DIVISEUR_BASSE, PLAFOND_BASSE_HEURES);
     }
 
 public String exporterCsv() {
@@ -178,4 +165,9 @@ public String exporterCsv() {
     }
     return csv.toString();
 }
+
+    public List<ChangementStatut> historique(Long id) {
+        trouver(id);
+        return historiques.getOrDefault(id, List.of());
+    }
 }
