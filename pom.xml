@@ -19,6 +19,9 @@
 
     <properties>
         <java.version>25</java.version>
+        <sonar.organization>final-maintenance-elies-kyra</sonar.organization>
+        <sonar.projectKey>Final-Maintenance-Elies-Kyra_backend</sonar.projectKey>
+        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
     </properties>
 
     <dependencies>
