@@ -3,6 +3,7 @@ package ca.cegep.incidents.service;
 import ca.cegep.incidents.exception.RessourceIntrouvableException;
 import ca.cegep.incidents.model.Incident;
 import ca.cegep.incidents.repository.IncidentRepository;
+import ca.cegep.incidents.repository.PosteRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -24,12 +25,15 @@ public class IncidentService {
 
     private final IncidentRepository repository;
     private final AssignationTechniciensService assignationTechniciensService;
+    private final PosteRepository posteRepository;
     private final Map<Long, List<ChangementStatut>> historiques = new HashMap<>();
 
     public IncidentService(IncidentRepository repository,
-            AssignationTechniciensService assignationTechniciensService) {
+            AssignationTechniciensService assignationTechniciensService,
+            PosteRepository posteRepository) {
         this.repository = repository;
         this.assignationTechniciensService = assignationTechniciensService;
+        this.posteRepository = posteRepository;
     }
 
     private void enregistrerChangement(Long id, String ancienStatut, String nouveauStatut) {
@@ -45,8 +49,6 @@ public class IncidentService {
         return repository.findById(id).orElseThrow(() -> new RessourceIntrouvableException("Incident", id));
     }
 
-    // NOTE (bogue connu, à corriger) : posteId n'est jamais validé ici contre PosteRepository.
-    // Un incident peut donc être créé avec un posteId qui ne correspond à aucun poste existant.
     public Incident creer(String description, String priorite, Long posteId, String technicienAssigne) {
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("La description est obligatoire");
@@ -57,6 +59,7 @@ public class IncidentService {
         if (posteId == null) {
             throw new IllegalArgumentException("Le posteId est obligatoire");
         }
+        posteRepository.findById(posteId).orElseThrow(() -> new RessourceIntrouvableException("Poste", posteId));
         String technicienAuto = assignationTechniciensService.trouverTechnicienDisponible().orElse(null);
         String statut = technicienAuto == null ? "OUVERT" : "ASSIGNE";
         Incident incident = new Incident(null, description, priorite, statut, posteId,
