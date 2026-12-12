@@ -16,6 +16,12 @@ import java.util.Map;
 @Service
 public class IncidentService {
 
+    private static final int FACTEUR_HAUTE = 2;
+    private static final int PLAFOND_HAUTE_HEURES = 4;
+    private static final int PLAFOND_MOYENNE_HEURES = 24;
+    private static final int DIVISEUR_BASSE = 2;
+    private static final int PLAFOND_BASSE_HEURES = 72;
+
     private final IncidentRepository repository;
     private final AssignationTechniciensService assignationTechniciensService;
     private final Map<Long, List<ChangementStatut>> historiques = new HashMap<>();
@@ -99,84 +105,47 @@ public class IncidentService {
         return repository.save(incident);
     }
 
-    /**
-     * Assigne un technicien à un incident et met à jour son statut.
-     * Code smell volontaire (semaine 6) : Long Method — cette méthode mélange validation,
-     * mise en forme du nom, journalisation et transition de statut, au lieu de déléguer
-     * chacune de ces responsabilités à une méthode dédiée.
-     */
+    /** Assigne un technicien à un incident et met à jour son statut. */
     public Incident assignerTechnicien(Long id, String technicien) {
         Incident incident = trouver(id);
+        verifierAssignable(incident, technicien);
 
-        if ("RESOLU".equals(incident.getStatut()) || "FERME".equals(incident.getStatut())) {
-            throw new IllegalStateException("Impossible d'assigner un technicien à un incident déjà résolu ou fermé");
-        }
-
-        if (technicien == null || technicien.isBlank()) {
-            throw new IllegalArgumentException("Le nom du technicien est obligatoire");
-        }
-
-        String nomNettoye = technicien.trim();
-        StringBuilder nomMisEnForme = new StringBuilder();
-        for (int i = 0; i < nomNettoye.length(); i++) {
-            char caractere = nomNettoye.charAt(i);
-            if (i == 0) {
-                nomMisEnForme.append(Character.toUpperCase(caractere));
-            } else {
-                nomMisEnForme.append(Character.toLowerCase(caractere));
-            }
-        }
-
-        incident.setTechnicienAssigne(nomMisEnForme.toString());
+        incident.setTechnicienAssigne(formaterNom(technicien));
 
         String ancienStatut = incident.getStatut();
-        if (incident.getStatut().equals("OUVERT")) {
+        if ("OUVERT".equals(ancienStatut)) {
             incident.setStatut("ASSIGNE");
-        } else if (incident.getStatut().equals("ASSIGNE")) {
-            incident.setStatut("ASSIGNE");
-        } else if (incident.getStatut().equals("EN_COURS")) {
-            incident.setStatut("EN_COURS");
-        } else {
-            incident.setStatut("ASSIGNE");
+            enregistrerChangement(id, ancienStatut, "ASSIGNE");
         }
-        if (!ancienStatut.equals(incident.getStatut())) {
-            enregistrerChangement(id, ancienStatut, incident.getStatut());
-        }
-
-        System.out.println("Technicien " + incident.getTechnicienAssigne()
-                + " assigné à l'incident #" + incident.getId());
-
         return repository.save(incident);
     }
 
-    /**
-     * Calcule le délai cible de résolution (en heures) selon la priorité, plafonné.
-     * Deux smells volontaires (semaine 6) : nombres magiques (plafonds/facteurs codés en dur)
-     * et chaîne de conditions répétée sur une String (la même structure « facteur × heures,
-     * plafonné » est répétée 3 fois). À réusiner avec des constantes nommées et un enum Priorite
-     * (voir aussi le smell Primitive Obsession documenté sur {@link ca.cegep.incidents.model.Incident}).
-     */
-    public int calculerDelaiCibleHeures(String priorite, int heuresEcoulees) {
-        int delai = 0;
-        if (heuresEcoulees > 0) {
-            if (priorite.equals("HAUTE")) {
-                delai = heuresEcoulees * 2;
-                if (delai > 4) {
-                    delai = 4;
-                }
-            } else if (priorite.equals("MOYENNE")) {
-                delai = heuresEcoulees * 1;
-                if (delai > 24) {
-                    delai = 24;
-                }
-            } else {
-                delai = heuresEcoulees / 2;
-                if (delai > 72) {
-                    delai = 72;
-                }
-            }
+    private void verifierAssignable(Incident incident, String technicien) {
+        if ("RESOLU".equals(incident.getStatut()) || "FERME".equals(incident.getStatut())) {
+            throw new IllegalStateException("Impossible d'assigner un technicien à un incident déjà résolu ou fermé");
         }
-        return delai;
+        if (technicien == null || technicien.isBlank()) {
+            throw new IllegalArgumentException("Le nom du technicien est obligatoire");
+        }
+    }
+
+    private String formaterNom(String nom) {
+        String nomNettoye = nom.trim();
+        return Character.toUpperCase(nomNettoye.charAt(0)) + nomNettoye.substring(1).toLowerCase();
+    }
+
+    /** Calcule le délai cible de résolution (en heures) selon la priorité, plafonné. */
+    public int calculerDelaiCibleHeures(String priorite, int heuresEcoulees) {
+        if (heuresEcoulees <= 0) {
+            return 0;
+        }
+        if (priorite.equals("HAUTE")) {
+            return Math.min(heuresEcoulees * FACTEUR_HAUTE, PLAFOND_HAUTE_HEURES);
+        }
+        if (priorite.equals("MOYENNE")) {
+            return Math.min(heuresEcoulees, PLAFOND_MOYENNE_HEURES);
+        }
+        return Math.min(heuresEcoulees / DIVISEUR_BASSE, PLAFOND_BASSE_HEURES);
     }
 
 public String exporterCsv() {
